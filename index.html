@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>食事 栄養素 簡易試算</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .bar-fill { transition: width 0.4s ease; }
+  .tab-active { @apply bg-green-600 text-white; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800">
+<div class="max-w-3xl mx-auto px-4 py-6">
+  <h1 class="text-2xl font-bold text-green-700 mb-1">食事 栄養素 簡易試算</h1>
+  <p class="text-xs text-gray-500 mb-4">※ 娯楽参考のみ・医療助言ではありません</p>
+
+  <!-- 曜日タブ（7日分グラフ用） -->
+  <!-- 3食タブ -->
+  <div class="flex gap-1 mb-4" role="tablist" aria-label="食事タブ">
+    <button id="tab-morning" role="tab" aria-selected="true" aria-controls="panel-morning"
+      class="tab-btn px-4 py-2 rounded-t-lg font-semibold bg-green-600 text-white focus:outline-none focus:ring-2 focus:ring-green-400"
+      onclick="switchMeal('morning')">朝食</button>
+    <button id="tab-lunch" role="tab" aria-selected="false" aria-controls="panel-lunch"
+      class="tab-btn px-4 py-2 rounded-t-lg font-semibold bg-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-400"
+      onclick="switchMeal('lunch')">昼食</button>
+    <button id="tab-dinner" role="tab" aria-selected="false" aria-controls="panel-dinner"
+      class="tab-btn px-4 py-2 rounded-t-lg font-semibold bg-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-400"
+      onclick="switchMeal('dinner')">夕食</button>
+  </div>
+
+  <div class="bg-white rounded-b-lg rounded-tr-lg shadow p-4 mb-6">
+    <!-- 食品選択 -->
+    <div class="flex flex-wrap gap-2 mb-3 items-end">
+      <div>
+        <label for="food-select" class="block text-sm font-medium mb-1">食品を選択</label>
+        <select id="food-select" class="border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" style="min-width:180px">
+        </select>
+      </div>
+      <div>
+        <label for="food-grams" class="block text-sm font-medium mb-1">量 (g)</label>
+        <input id="food-grams" type="number" min="1" max="2000" value="100"
+          class="border rounded px-3 py-2 w-24 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+          aria-label="食品の量（グラム）">
+      </div>
+      <button onclick="addFood()"
+        class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-400 text-sm font-semibold">
+        追加
+      </button>
+    </div>
+
+    <!-- 追加済み食品リスト -->
+    <div id="food-list" class="mb-3 min-h-[40px]">
+      <p class="text-gray-400 text-sm" id="food-list-empty">まだ食品が追加されていません</p>
+    </div>
+
+    <!-- 合計栄養素 -->
+    <div id="meal-totals" class="bg-green-50 rounded-lg p-3">
+      <h2 class="font-semibold text-green-800 mb-2 text-sm">この食事の栄養素合計</h2>
+      <div class="grid grid-cols-5 gap-2 text-center text-xs">
+        <div class="bg-white rounded p-2 shadow-sm">
+          <div class="font-bold text-orange-500 text-lg" id="total-kcal">0</div>
+          <div class="text-gray-500">kcal</div>
+        </div>
+        <div class="bg-white rounded p-2 shadow-sm">
+          <div class="font-bold text-blue-500 text-lg" id="total-protein">0</div>
+          <div class="text-gray-500">たんぱく質(g)</div>
+        </div>
+        <div class="bg-white rounded p-2 shadow-sm">
+          <div class="font-bold text-yellow-500 text-lg" id="total-fat">0</div>
+          <div class="text-gray-500">脂質(g)</div>
+        </div>
+        <div class="bg-white rounded p-2 shadow-sm">
+          <div class="font-bold text-purple-500 text-lg" id="total-carb">0</div>
+          <div class="text-gray-500">炭水化物(g)</div>
+        </div>
+        <div class="bg-white rounded p-2 shadow-sm">
+          <div class="font-bold text-green-500 text-lg" id="total-fiber">0</div>
+          <div class="text-gray-500">食物繊維(g)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1日合計 + 推奨比較 -->
+  <div class="bg-white rounded-lg shadow p-4 mb-6">
+    <h2 class="font-semibold text-green-800 mb-3">1日合計 vs 推奨摂取量（成人目安）</h2>
+    <div id="daily-bars" class="space-y-3">
+    </div>
+    <p class="text-xs text-gray-400 mt-2">推奨値は成人一般目安（個人差・活動量により異なります）</p>
+  </div>
+
+  <!-- 7日グラフ -->
+  <div class="bg-white rounded-lg shadow p-4">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold text-green-800">7日間 カロリー推移</h2>
+      <button onclick="saveTodayToHistory()"
+        class="px-3 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-400">
+        本日分を保存
+      </button>
+    </div>
+    <div id="week-chart" class="flex items-end gap-2 h-32">
+    </div>
+    <p class="text-xs text-gray-400 mt-1">直近7日分の記録</p>
+  </div>
+
+  <div class="mt-4 text-center">
+    <button onclick="resetAll()"
+      class="px-4 py-2 bg-red-100 text-red-600 rounded text-sm hover:bg-red-200 focus:outline-none focus:ring-2 focus:ring-red-400">
+      全データをリセット
+    </button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'app-factory-meal-nutrition-estimator-v1';
+
+// 食品データ (名前, kcal/100g, タンパク, 脂質, 炭水化物, 食物繊維)
+const FOODS = [
+  { name: '白米（炊飯）',      kcal:168, p:2.5, f:0.3, c:37.1, fi:0.3 },
+  { name: '食パン',            kcal:248, p:8.9, f:4.1, c:46.6, fi:2.3 },
+  { name: 'うどん（茹）',      kcal:105, p:2.6, f:0.4, c:21.6, fi:0.8 },
+  { name: 'そば（茹）',        kcal:130, p:4.8, f:1.0, c:26.0, fi:2.0 },
+  { name: 'パスタ（茹）',      kcal:165, p:5.8, f:0.9, c:32.2, fi:1.7 },
+  { name: '鶏むね肉（皮なし）',kcal:116, p:23.3,f:1.9, c:0.0, fi:0.0 },
+  { name: '鶏もも肉（皮つき）',kcal:204, p:17.3,f:14.2,c:0.0, fi:0.0 },
+  { name: '豚ロース',          kcal:263, p:19.3,f:19.2,c:0.2, fi:0.0 },
+  { name: '牛もも肉',          kcal:193, p:21.3,f:10.7,c:0.2, fi:0.0 },
+  { name: 'サーモン',          kcal:208, p:20.1,f:13.4,c:0.1, fi:0.0 },
+  { name: 'マグロ（赤身）',    kcal:125, p:26.4,f:1.4, c:0.1, fi:0.0 },
+  { name: 'サバ',              kcal:202, p:20.6,f:12.1,c:0.3, fi:0.0 },
+  { name: 'エビ',              kcal:97,  p:21.7,f:0.6, c:0.1, fi:0.0 },
+  { name: '豆腐（木綿）',      kcal:73,  p:7.0, f:4.2, c:1.6, fi:0.4 },
+  { name: '納豆',              kcal:200, p:16.5,f:10.0,c:12.1,fi:6.7 },
+  { name: '卵',                kcal:151, p:12.3,f:10.3,c:0.3, fi:0.0 },
+  { name: '牛乳',              kcal:67,  p:3.3, f:3.8, c:4.8, fi:0.0 },
+  { name: 'ヨーグルト（無糖）',kcal:62,  p:3.6, f:3.0, c:4.9, fi:0.0 },
+  { name: 'チーズ（プロセス）',kcal:339, p:22.7,f:26.0,c:1.3, fi:0.0 },
+  { name: 'にんじん',          kcal:39,  p:0.7, f:0.2, c:9.3, fi:2.8 },
+  { name: 'ほうれん草',        kcal:20,  p:2.2, f:0.4, c:3.1, fi:2.8 },
+  { name: 'ブロッコリー',      kcal:33,  p:4.3, f:0.5, c:5.2, fi:4.4 },
+  { name: 'キャベツ',          kcal:23,  p:1.3, f:0.2, c:5.2, fi:1.8 },
+  { name: 'トマト',            kcal:20,  p:0.7, f:0.1, c:4.7, fi:1.0 },
+  { name: 'きゅうり',          kcal:14,  p:1.0, f:0.1, c:3.0, fi:1.1 },
+  { name: 'レタス',            kcal:12,  p:0.6, f:0.1, c:2.8, fi:1.1 },
+  { name: 'たまねぎ',          kcal:37,  p:1.0, f:0.1, c:8.8, fi:1.5 },
+  { name: 'じゃがいも',        kcal:76,  p:1.8, f:0.1, c:17.3,fi:1.3 },
+  { name: 'さつまいも',        kcal:132, p:1.2, f:0.2, c:31.9,fi:2.3 },
+  { name: 'りんご',            kcal:61,  p:0.2, f:0.2, c:16.2,fi:1.4 },
+  { name: 'バナナ',            kcal:93,  p:1.1, f:0.2, c:22.5,fi:1.1 },
+  { name: 'オレンジ',          kcal:46,  p:0.9, f:0.1, c:11.8,fi:1.0 },
+  { name: 'みかん',            kcal:49,  p:0.7, f:0.1, c:12.0,fi:1.0 },
+  { name: 'いちご',            kcal:34,  p:0.9, f:0.1, c:8.5, fi:1.4 },
+  { name: 'ごま',              kcal:599, p:20.3,f:54.2,c:16.5,fi:12.6},
+  { name: 'アーモンド',        kcal:598, p:19.6,f:54.1,c:17.8,fi:10.1},
+  { name: 'ピーナッツ',        kcal:572, p:25.5,f:47.5,c:17.8,fi:7.4 },
+  { name: 'オリーブオイル',    kcal:921, p:0.0, f:100.0,c:0.0,fi:0.0 },
+  { name: 'バター',            kcal:745, p:0.5, f:81.0,c:0.2, fi:0.0 },
+  { name: '砂糖',              kcal:384, p:0.0, f:0.0, c:99.2,fi:0.0 },
+  { name: 'みそ',              kcal:186, p:12.5,f:6.0, c:21.9,fi:4.9 },
+  { name: '醤油',              kcal:71,  p:7.7, f:0.0, c:10.1,fi:0.0 },
+  { name: 'コーヒー（無糖）',  kcal:4,   p:0.2, f:0.0, c:0.7, fi:0.0 },
+  { name: '緑茶',              kcal:2,   p:0.2, f:0.0, c:0.3, fi:0.0 },
+  { name: 'オレンジジュース',  kcal:42,  p:0.7, f:0.1, c:10.4,fi:0.0 },
+  { name: 'コーラ',            kcal:45,  p:0.0, f:0.0, c:11.3,fi:0.0 },
+  { name: 'ポテトチップス',    kcal:554, p:4.7, f:35.2,c:54.7,fi:4.2 },
+  { name: 'チョコレート',      kcal:558, p:6.9, f:34.9,c:55.8,fi:3.9 },
+  { name: 'プリン',            kcal:126, p:5.6, f:5.3, c:14.6,fi:0.0 },
+  { name: '食塩',              kcal:0,   p:0.0, f:0.0, c:0.0, fi:0.0 },
+];
+
+const DAILY_RECOMMEND = { kcal:2000, p:60, f:65, c:260, fi:20 };
+const MEAL_COLORS = { morning:'bg-orange-100', lunch:'bg-blue-100', dinner:'bg-indigo-100' };
+
+let currentMeal = 'morning';
+let state = {
+  meals: { morning:[], lunch:[], dinner:[] },
+  history: []  // [{date, kcal, p, f, c, fi}, ...]
+};
+
+function loadState() {
+  try {
+    const s = localStorage.getItem(STORAGE_KEY);
+    if (s) state = JSON.parse(s);
+  } catch(e) {}
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function switchMeal(meal) {
+  currentMeal = meal;
+  ['morning','lunch','dinner'].forEach(m => {
+    const tab = document.getElementById('tab-' + m);
+    if (m === meal) {
+      tab.classList.add('bg-green-600','text-white');
+      tab.classList.remove('bg-gray-200','text-gray-700');
+      tab.setAttribute('aria-selected', 'true');
+    } else {
+      tab.classList.remove('bg-green-600','text-white');
+      tab.classList.add('bg-gray-200','text-gray-700');
+      tab.setAttribute('aria-selected', 'false');
+    }
+  });
+  renderFoodList();
+  renderMealTotals();
+  renderDailyBars();
+}
+
+function addFood() {
+  const sel = document.getElementById('food-select');
+  const grams = parseFloat(document.getElementById('food-grams').value);
+  if (!sel.value || isNaN(grams) || grams <= 0) return;
+  const idx = parseInt(sel.value);
+  const food = FOODS[idx];
+  state.meals[currentMeal].push({ idx, grams });
+  saveState();
+  renderFoodList();
+  renderMealTotals();
+  renderDailyBars();
+}
+
+function removeFood(meal, i) {
+  state.meals[meal].splice(i, 1);
+  saveState();
+  renderFoodList();
+  renderMealTotals();
+  renderDailyBars();
+}
+
+function calcMealNutrition(meal) {
+  let tot = { kcal:0, p:0, f:0, c:0, fi:0 };
+  state.meals[meal].forEach(item => {
+    const food = FOODS[item.idx];
+    const r = item.grams / 100;
+    tot.kcal += food.kcal * r;
+    tot.p    += food.p * r;
+    tot.f    += food.f * r;
+    tot.c    += food.c * r;
+    tot.fi   += food.fi * r;
+  });
+  return tot;
+}
+
+function renderFoodList() {
+  const list = document.getElementById('food-list');
+  const empty = document.getElementById('food-list-empty');
+  const items = state.meals[currentMeal];
+  if (items.length === 0) {
+    list.innerHTML = '<p class="text-gray-400 text-sm">まだ食品が追加されていません</p>';
+    return;
+  }
+  list.innerHTML = items.map((item, i) => {
+    const food = FOODS[item.idx];
+    const r = item.grams / 100;
+    return `<div class="flex items-center gap-2 py-1 border-b border-gray-100 text-sm">
+      <span class="flex-1 font-medium">${food.name}</span>
+      <span class="text-gray-500">${item.grams}g</span>
+      <span class="text-orange-500">${(food.kcal*r).toFixed(0)}kcal</span>
+      <button onclick="removeFood('${currentMeal}',${i})"
+        class="text-red-400 hover:text-red-600 px-2 focus:outline-none focus:ring-1 focus:ring-red-400 rounded"
+        aria-label="${food.name}を削除">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function renderMealTotals() {
+  const tot = calcMealNutrition(currentMeal);
+  document.getElementById('total-kcal').textContent    = tot.kcal.toFixed(0);
+  document.getElementById('total-protein').textContent = tot.p.toFixed(1);
+  document.getElementById('total-fat').textContent     = tot.f.toFixed(1);
+  document.getElementById('total-carb').textContent    = tot.c.toFixed(1);
+  document.getElementById('total-fiber').textContent   = tot.fi.toFixed(1);
+}
+
+function renderDailyBars() {
+  const meals = ['morning','lunch','dinner'];
+  let daily = { kcal:0, p:0, f:0, c:0, fi:0 };
+  meals.forEach(m => {
+    const t = calcMealNutrition(m);
+    daily.kcal += t.kcal; daily.p += t.p; daily.f += t.f;
+    daily.c += t.c; daily.fi += t.fi;
+  });
+
+  const items = [
+    { label:'カロリー', unit:'kcal', val:daily.kcal, rec:DAILY_RECOMMEND.kcal, color:'bg-orange-400' },
+    { label:'たんぱく質', unit:'g', val:daily.p, rec:DAILY_RECOMMEND.p, color:'bg-blue-400' },
+    { label:'脂質', unit:'g', val:daily.f, rec:DAILY_RECOMMEND.f, color:'bg-yellow-400' },
+    { label:'炭水化物', unit:'g', val:daily.c, rec:DAILY_RECOMMEND.c, color:'bg-purple-400' },
+    { label:'食物繊維', unit:'g', val:daily.fi, rec:DAILY_RECOMMEND.fi, color:'bg-green-400' },
+  ];
+  const bars = document.getElementById('daily-bars');
+  bars.innerHTML = items.map(item => {
+    const pct = Math.min(100, (item.val / item.rec) * 100);
+    const over = item.val > item.rec;
+    return `<div>
+      <div class="flex justify-between text-xs text-gray-600 mb-1">
+        <span>${item.label}</span>
+        <span class="${over ? 'text-red-500 font-semibold' : ''}">${item.val.toFixed(1)} ${item.unit} / 推奨 ${item.rec} ${item.unit}</span>
+      </div>
+      <div class="w-full bg-gray-100 rounded-full h-4">
+        <div class="bar-fill ${item.color} h-4 rounded-full ${over ? 'opacity-70' : ''}" style="width:${pct}%"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function saveTodayToHistory() {
+  const meals = ['morning','lunch','dinner'];
+  let daily = { kcal:0, p:0, f:0, c:0, fi:0 };
+  meals.forEach(m => {
+    const t = calcMealNutrition(m);
+    daily.kcal += t.kcal; daily.p += t.p; daily.f += t.f;
+    daily.c += t.c; daily.fi += t.fi;
+  });
+  const today = new Date().toLocaleDateString('ja-JP',{month:'short',day:'numeric'});
+  // Remove existing same-date entry
+  state.history = state.history.filter(h => h.date !== today);
+  state.history.push({ date: today, ...daily });
+  if (state.history.length > 7) state.history.shift();
+  saveState();
+  renderWeekChart();
+  alert('本日分を保存しました！');
+}
+
+function renderWeekChart() {
+  const chart = document.getElementById('week-chart');
+  if (state.history.length === 0) {
+    chart.innerHTML = '<p class="text-gray-400 text-sm w-full text-center">記録がありません</p>';
+    return;
+  }
+  const maxKcal = Math.max(DAILY_RECOMMEND.kcal, ...state.history.map(h => h.kcal));
+  chart.innerHTML = state.history.map(h => {
+    const pct = Math.round((h.kcal / maxKcal) * 100);
+    const overRec = h.kcal > DAILY_RECOMMEND.kcal;
+    return `<div class="flex flex-col items-center flex-1 gap-1">
+      <span class="text-xs ${overRec ? 'text-red-500' : 'text-gray-600'}">${Math.round(h.kcal)}</span>
+      <div class="w-full flex items-end" style="height:96px">
+        <div class="w-full ${overRec ? 'bg-red-400' : 'bg-green-500'} rounded-t" style="height:${pct}%"></div>
+      </div>
+      <span class="text-xs text-gray-500">${h.date}</span>
+    </div>`;
+  }).join('');
+}
+
+function resetAll() {
+  if (!confirm('全データをリセットしますか？')) return;
+  state = { meals:{ morning:[], lunch:[], dinner:[] }, history:[] };
+  saveState();
+  renderFoodList();
+  renderMealTotals();
+  renderDailyBars();
+  renderWeekChart();
+}
+
+function initFoodSelect() {
+  const sel = document.getElementById('food-select');
+  FOODS.forEach((food, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `${food.name}（${food.kcal}kcal/100g）`;
+    sel.appendChild(opt);
+  });
+}
+
+// Init
+loadState();
+initFoodSelect();
+renderFoodList();
+renderMealTotals();
+renderDailyBars();
+renderWeekChart();
+</script>
+</body>
+</html>
